@@ -6,6 +6,8 @@ import {
   Hand,
   Hourglass,
   Library,
+  Mic,
+  MicOff,
   Music,
   Pause,
   Piano,
@@ -22,6 +24,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { synth, type SoundPresetId } from './audio/synth';
+import { useMicInput } from './audio/useMicInput';
 import { LibraryModal } from './components/LibraryModal';
 import { PianoKeyboard } from './components/PianoKeyboard';
 import { PianoRollCanvas } from './components/PianoRollCanvas';
@@ -233,10 +236,8 @@ export function App() {
     }));
   }, []);
 
-  const handleUserNoteOn = useCallback(
-    (midiNote: number, velocity: number) => {
-      synth.noteOn(midiNote, velocity);
-
+  const scoreUserNotePress = useCallback(
+    (midiNote: number) => {
       if (!isPlayingRef.current) return;
 
       // Подсчёт попаданий/ошибок в Wait Mode
@@ -276,6 +277,14 @@ export function App() {
     [recordHit, recordMistake]
   );
 
+  const handleUserNoteOn = useCallback(
+    (midiNote: number, velocity: number) => {
+      synth.noteOn(midiNote, velocity);
+      scoreUserNotePress(midiNote);
+    },
+    [scoreUserNotePress]
+  );
+
   const handleUserNoteOff = useCallback((midiNote: number) => {
     synth.noteOff(midiNote);
   }, []);
@@ -284,6 +293,17 @@ export function App() {
     onNoteOn: handleUserNoteOn,
     onNoteOff: handleUserNoteOff,
   });
+
+  const mic = useMicInput({
+    onNoteOn: scoreUserNotePress,
+  });
+
+  const combinedPressedNotes = useMemo(() => {
+    if (mic.detectedMidi === null) return midi.pressedNotes;
+    const merged = new Set(midi.pressedNotes);
+    merged.add(mic.detectedMidi);
+    return merged;
+  }, [midi.pressedNotes, mic.detectedMidi]);
 
   // Восстановление выбранного MIDI-устройства из localStorage при первом рендере
   const didRestoreDeviceRef = useRef(false);
@@ -328,10 +348,10 @@ export function App() {
     root.style.colorScheme = theme.id === 'light' ? 'light' : 'dark';
   }, [theme]);
 
-  const pressedNotesRef = useRef<Set<number>>(midi.pressedNotes);
+  const pressedNotesRef = useRef<Set<number>>(combinedPressedNotes);
   useEffect(() => {
-    pressedNotesRef.current = midi.pressedNotes;
-  }, [midi.pressedNotes]);
+    pressedNotesRef.current = combinedPressedNotes;
+  }, [combinedPressedNotes]);
 
   useEffect(() => {
     currentTimeRef.current = currentTime;
@@ -811,6 +831,19 @@ export function App() {
 
           <button
             type="button"
+            onClick={() => mic.setEnabled((v) => !v)}
+            style={{
+              ...styles.iconBtn,
+              borderColor: mic.enabled ? '#6bc48d' : 'var(--border)',
+              color: mic.enabled ? '#6bc48d' : theme.textMuted,
+            }}
+            title={mic.enabled ? 'Выключить распознавание с микрофона' : 'Включить распознавание нот с микрофона'}
+          >
+            {mic.enabled ? <Mic size={16} /> : <MicOff size={16} />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsMuted((prev) => !prev)}
             style={{
               ...styles.iconBtn,
@@ -1109,7 +1142,7 @@ export function App() {
 
           <PianoKeyboard
             keys={keyboardPreset.keys}
-            pressedNotes={midi.pressedNotes}
+            pressedNotes={combinedPressedNotes}
             targetNotes={targetNotes}
             labelMode={labelMode}
             keyboardBg={theme.keyboardBg}
@@ -1155,6 +1188,13 @@ export function App() {
           onZoomChange={setZoom}
           autoCamera={autoCamera}
           onToggleAutoCamera={() => setAutoCamera((v) => !v)}
+          micEnabled={mic.enabled}
+          onToggleMic={() => mic.setEnabled((v) => !v)}
+          micLevel={mic.level}
+          micDetectedMidi={mic.detectedMidi}
+          micError={mic.error}
+          micThreshold={mic.noiseThreshold}
+          onMicThresholdChange={mic.setNoiseThreshold}
           onClose={() => setShowSettings(false)}
         />
       )}

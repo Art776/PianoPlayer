@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
-import { Palette, RotateCcw, Settings, Usb, Volume2, VolumeX, X } from 'lucide-react';
+import { Mic, MicOff, Palette, RotateCcw, Settings, Usb, Volume2, VolumeX, X } from 'lucide-react';
 import { SOUND_PRESETS, type SoundPresetId } from '../audio/synth';
-import { KEYBOARD_SIZE_LIST, type KeyboardSize, type NoteLabelMode } from '../midi/pianoLayout';
+import { KEYBOARD_SIZE_LIST, KEYBOARD_PRESETS, type KeyboardSize, type NoteLabelMode } from '../midi/pianoLayout';
 import type { MidiInputDevice } from '../midi/useMidi';
 import { THEME_LIST, type AppTheme, type ThemeId } from '../utils/themes';
 
@@ -30,6 +30,13 @@ interface SettingsModalProps {
   onZoomChange: (zoom: number) => void;
   autoCamera: boolean;
   onToggleAutoCamera: () => void;
+  micEnabled: boolean;
+  onToggleMic: () => void;
+  micLevel: number;
+  micDetectedMidi: number | null;
+  micError: string | null;
+  micThreshold: number;
+  onMicThresholdChange: (val: number) => void;
   onClose: () => void;
 }
 
@@ -58,8 +65,17 @@ export function SettingsModal({
   onZoomChange,
   autoCamera,
   onToggleAutoCamera,
+  micEnabled,
+  onToggleMic,
+  micLevel,
+  micDetectedMidi,
+  micError,
+  micThreshold,
+  onMicThresholdChange,
   onClose,
 }: SettingsModalProps) {
+  const detectedKey =
+    micDetectedMidi !== null ? KEYBOARD_PRESETS[88].keyByMidi.get(micDetectedMidi) : undefined;
   return (
     <div style={styles.backdrop} role="dialog" aria-modal="true" aria-label="Настройки">
       <div
@@ -291,6 +307,67 @@ export function SettingsModal({
                 +
               </button>
             </div>
+          </div>
+
+          {/* Ввод с микрофона */}
+          <div style={styles.field}>
+            <label style={{ ...styles.label, color: theme.textMuted }}>
+              {micEnabled ? <Mic size={14} color="#6bc48d" /> : <MicOff size={14} />}
+              <span>Ввод с микрофона (без USB-кабеля, одиночные ноты)</span>
+            </label>
+            <div style={styles.row}>
+              <button
+                type="button"
+                onClick={onToggleMic}
+                style={{
+                  ...styles.muteBtn,
+                  backgroundColor: micEnabled ? 'rgba(107, 196, 141, 0.18)' : theme.surfaceAlt,
+                  borderColor: micEnabled ? '#6bc48d' : theme.border,
+                  color: micEnabled ? '#a7e3be' : theme.text,
+                }}
+              >
+                {micEnabled ? 'Микрофон: вкл' : 'Микрофон: выкл'}
+              </button>
+              <div
+                style={{
+                  flex: 1,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: theme.surfaceAlt,
+                  border: `1px solid ${theme.border}`,
+                  overflow: 'hidden',
+                }}
+                title="Уровень сигнала микрофона"
+              >
+                <div
+                  style={{
+                    width: `${Math.round(micLevel * 100)}%`,
+                    height: '100%',
+                    backgroundColor: micDetectedMidi !== null ? '#6bc48d' : theme.rightHandColor,
+                    transition: 'width 50ms linear',
+                  }}
+                />
+              </div>
+              <span style={{ ...styles.volText, minWidth: 58, color: theme.text }}>
+                {detectedKey ? `${detectedKey.latinName} (${detectedKey.russianName})` : '—'}
+              </span>
+            </div>
+            {micEnabled && (
+              <div style={styles.row}>
+                <span style={{ fontSize: 11, color: theme.textMuted }}>Порог шума:</span>
+                <input
+                  type="range"
+                  min={0.005}
+                  max={0.06}
+                  step={0.002}
+                  value={micThreshold}
+                  onChange={(e) => onMicThresholdChange(parseFloat(e.target.value))}
+                  style={{ flex: 1 }}
+                  aria-label="Порог чувствительности микрофона"
+                />
+              </div>
+            )}
+            {micError && <div style={styles.errorText}>{micError}</div>}
           </div>
 
           {/* Масштаб и следящая камера */}
