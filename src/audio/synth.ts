@@ -1,3 +1,12 @@
+export type SoundPresetId = 'grand' | 'bright' | 'felt' | 'epiano';
+
+export const SOUND_PRESETS: Array<{ id: SoundPresetId; name: string }> = [
+  { id: 'grand', name: 'Концертный рояль' },
+  { id: 'bright', name: 'Яркое пианино' },
+  { id: 'felt', name: 'Мягкое (войлочное) пианино' },
+  { id: 'epiano', name: 'Электропиано (Rhodes)' },
+];
+
 interface ActiveVoice {
   oscillators: OscillatorNode[];
   gainNode: GainNode;
@@ -10,7 +19,7 @@ function midiToFrequency(midi: number): number {
 /**
  * Создаёт импульсный отклик небольшого уютного зала для мягкой реверберации.
  */
-function createRoomImpulse(ctx: AudioContext, duration = 1.1, decay = 3.2): AudioBuffer {
+function createRoomImpulse(ctx: AudioContext, duration = 1.0, decay = 3.4): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * duration);
   const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
 
@@ -25,22 +34,19 @@ function createRoomImpulse(ctx: AudioContext, duration = 1.1, decay = 3.2): Audi
 }
 
 /**
- * Полифонический синтезатор рояля на Web Audio API:
- * - кастомный спектр гармоник струны (PeriodicWave)
- * - лёгкая расстройка двух струн (detune) для живого объёма
- * - компрессор на мастере (без хрипа на аккордах)
- * - мягкая комнатная реверберация
+ * Полифонический синтезатор пианино на Web Audio API с несколькими тембрами.
  */
 class PianoSynth {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
-  private pianoWave: PeriodicWave | null = null;
+  private waves: Record<SoundPresetId, PeriodicWave> | null = null;
   private voices = new Map<number, ActiveVoice>();
   private voiceRefCount = new Map<number, number>();
   private muted = false;
   private volume = 0.7;
+  private preset: SoundPresetId = 'grand';
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -83,10 +89,36 @@ class PianoSynth {
       this.dryGain = dry;
       this.wetGain = wet;
 
-      // Гармоники фортепианной струны (основная + мягкие обертоны)
-      const real = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0]);
-      const imag = new Float32Array([0, 1.0, 0.42, 0.24, 0.12, 0.07, 0.035, 0.015]);
-      this.pianoWave = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+      const grandWave = ctx.createPeriodicWave(
+        new Float32Array([0, 0, 0, 0, 0, 0, 0, 0]),
+        new Float32Array([0, 1.0, 0.42, 0.24, 0.12, 0.07, 0.035, 0.015]),
+        { disableNormalization: false }
+      );
+
+      const brightWave = ctx.createPeriodicWave(
+        new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        new Float32Array([0, 1.0, 0.65, 0.45, 0.28, 0.18, 0.12, 0.07, 0.04]),
+        { disableNormalization: false }
+      );
+
+      const feltWave = ctx.createPeriodicWave(
+        new Float32Array([0, 0, 0, 0, 0]),
+        new Float32Array([0, 1.0, 0.24, 0.08, 0.02]),
+        { disableNormalization: false }
+      );
+
+      const epianoWave = ctx.createPeriodicWave(
+        new Float32Array([0, 0, 0, 0, 0, 0]),
+        new Float32Array([0, 1.0, 0.16, 0.22, 0.04, 0.09]),
+        { disableNormalization: false }
+      );
+
+      this.waves = {
+        grand: grandWave,
+        bright: brightWave,
+        felt: feltWave,
+        epiano: epianoWave,
+      };
     }
 
     if (this.ctx.state === 'suspended') {
@@ -94,6 +126,10 @@ class PianoSynth {
     }
 
     return this.ctx;
+  }
+
+  public setPreset(preset: SoundPresetId): void {
+    this.preset = preset;
   }
 
   public setMuted(muted: boolean): void {
@@ -119,32 +155,57 @@ class PianoSynth {
 
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.dryGain || !this.wetGain || !this.pianoWave) return;
+    if (!ctx || !this.dryGain || !this.wetGain || !this.waves) return;
 
     this.releaseVoice(midi);
 
     const now = ctx.currentTime;
     const freq = midiToFrequency(midi);
     const vel = Math.max(0.12, Math.min(1, velocity));
+    const wave = this.waves[this.preset];
 
     const voiceGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    const startCutoff = Math.min(9500, freq * (4.5 + vel * 3.5) + 450);
-    const endCutoff = Math.max(280, freq * 1.6);
-    filter.frequency.setValueAtTime(startCutoff, now);
-    filter.frequency.exponentialRampToValueAtTime(endCutoff, now + 1.6);
 
-    // Две слегка расстроенные струны (эффект рояльного унисона)
+    let startCutoff = Math.min(9500, freq * (4.5 + vel * 3.5) + 450);
+    let endCutoff = Math.max(280, freq * 1.6);
+    let detuneCents = 2.5;
+    let attackSec = 0.008;
+    let sustainBase = 4.2;
+
+    if (this.preset === 'bright') {
+      startCutoff = Math.min(12000, freq * (6.5 + vel * 4.5) + 900);
+      endCutoff = Math.max(480, freq * 2.4);
+      detuneCents = 2.0;
+      attackSec = 0.005;
+      sustainBase = 3.6;
+    } else if (this.preset === 'felt') {
+      startCutoff = Math.min(2600, freq * 2.4 + 350);
+      endCutoff = Math.max(200, freq * 1.1);
+      detuneCents = 1.5;
+      attackSec = 0.018;
+      sustainBase = 4.6;
+    } else if (this.preset === 'epiano') {
+      startCutoff = Math.min(5500, freq * 4.0 + 600);
+      endCutoff = Math.max(320, freq * 1.5);
+      detuneCents = 5.0;
+      attackSec = 0.006;
+      sustainBase = 3.8;
+    }
+
+    filter.frequency.setValueAtTime(startCutoff, now);
+    filter.frequency.exponentialRampToValueAtTime(endCutoff, now + 1.5);
+
     const osc1 = ctx.createOscillator();
-    osc1.setPeriodicWave(this.pianoWave);
+    osc1.setPeriodicWave(wave);
     osc1.frequency.setValueAtTime(freq, now);
-    osc1.detune.setValueAtTime(-2.5, now);
+    osc1.detune.setValueAtTime(-detuneCents, now);
 
     const osc2 = ctx.createOscillator();
-    osc2.setPeriodicWave(this.pianoWave);
+    osc2.setPeriodicWave(wave);
     osc2.frequency.setValueAtTime(freq, now);
-    osc2.detune.setValueAtTime(2.5, now);
+    osc2.detune.setValueAtTime(detuneCents, now);
 
     osc1.connect(filter);
     osc2.connect(filter);
@@ -152,12 +213,11 @@ class PianoSynth {
     voiceGain.connect(this.dryGain);
     voiceGain.connect(this.wetGain);
 
-    // Более естественное затухание: басы звучат дольше, верха быстрее
-    const sustainSec = Math.max(1.4, 4.2 - (midi - 36) * 0.04);
+    const sustainSec = Math.max(1.3, sustainBase - (midi - 36) * 0.04);
     const peak = 0.26 * vel;
 
     voiceGain.gain.setValueAtTime(0.0001, now);
-    voiceGain.gain.linearRampToValueAtTime(peak, now + 0.008);
+    voiceGain.gain.linearRampToValueAtTime(peak, now + attackSec);
     voiceGain.gain.exponentialRampToValueAtTime(peak * 0.52, now + 0.22);
     voiceGain.gain.exponentialRampToValueAtTime(0.0006, now + sustainSec);
 

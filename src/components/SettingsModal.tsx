@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Palette, RotateCcw, Settings, Usb, Volume2, VolumeX, X } from 'lucide-react';
+import { SOUND_PRESETS, type SoundPresetId } from '../audio/synth';
 import { KEYBOARD_SIZE_LIST, type KeyboardSize, type NoteLabelMode } from '../midi/pianoLayout';
 import type { MidiInputDevice } from '../midi/useMidi';
 import { THEME_LIST, type AppTheme, type ThemeId } from '../utils/themes';
@@ -21,6 +22,8 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   volume: number;
   onVolumeChange: (val: number) => void;
+  soundPreset: SoundPresetId;
+  onSoundPresetChange: (preset: SoundPresetId) => void;
   pcBaseOctave: number;
   onPcOctaveChange: (octave: number) => void;
   zoom: number;
@@ -47,6 +50,8 @@ export function SettingsModal({
   onToggleMute,
   volume,
   onVolumeChange,
+  soundPreset,
+  onSoundPresetChange,
   pcBaseOctave,
   onPcOctaveChange,
   zoom,
@@ -208,6 +213,23 @@ export function SettingsModal({
               {isMuted ? <VolumeX size={14} color="#d97777" /> : <Volume2 size={14} />}
               <span>Звук синтезатора браузера</span>
             </label>
+            <select
+              value={soundPreset}
+              onChange={(e) => onSoundPresetChange(e.target.value as SoundPresetId)}
+              style={{
+                ...styles.select,
+                backgroundColor: theme.surfaceAlt,
+                borderColor: theme.border,
+                color: theme.text,
+              }}
+              aria-label="Тембр инструмента"
+            >
+              {SOUND_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
             <div style={styles.row}>
               <button
                 type="button"

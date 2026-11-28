@@ -21,7 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { synth } from './audio/synth';
+import { synth, type SoundPresetId } from './audio/synth';
 import { LibraryModal } from './components/LibraryModal';
 import { PianoKeyboard } from './components/PianoKeyboard';
 import { PianoRollCanvas } from './components/PianoRollCanvas';
@@ -111,6 +111,7 @@ export function App() {
   const [autoCamera, setAutoCamera] = useState<boolean>(initialSettings.autoCamera);
   const [isMuted, setIsMuted] = useState(initialSettings.isMuted);
   const [volume, setVolume] = useState(initialSettings.volume);
+  const [soundPreset, setSoundPreset] = useState<SoundPresetId>(initialSettings.soundPreset);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -309,8 +310,9 @@ export function App() {
       autoCamera,
       lastSongId,
       keyboardSize,
+      soundPreset,
     });
-  }, [labelMode, midi.selectedDeviceId, volume, isMuted, waitMode, playbackSpeed, themeId, zoom, autoCamera, lastSongId, keyboardSize]);
+  }, [labelMode, midi.selectedDeviceId, volume, isMuted, waitMode, playbackSpeed, themeId, zoom, autoCamera, lastSongId, keyboardSize, soundPreset]);
 
   const theme = THEMES[themeId];
 
@@ -342,6 +344,10 @@ export function App() {
   useEffect(() => {
     synth.setVolume(volume);
   }, [volume]);
+
+  useEffect(() => {
+    synth.setPreset(soundPreset);
+  }, [soundPreset]);
 
   const clearCountdown = useCallback(() => {
     if (countdownTimerRef.current !== null) {
@@ -1141,6 +1147,8 @@ export function App() {
           onToggleMute={() => setIsMuted((prev) => !prev)}
           volume={volume}
           onVolumeChange={setVolume}
+          soundPreset={soundPreset}
+          onSoundPresetChange={setSoundPreset}
           pcBaseOctave={midi.pcBaseOctave}
           onPcOctaveChange={midi.setPcBaseOctave}
           zoom={zoom}

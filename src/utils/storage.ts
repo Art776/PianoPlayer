@@ -1,3 +1,4 @@
+import type { SoundPresetId } from '../audio/synth';
 import type { KeyboardSize, NoteLabelMode } from '../midi/pianoLayout';
 import type { ThemeId } from './themes';
 
@@ -13,6 +14,7 @@ export interface StoredSettings {
   autoCamera: boolean;
   lastSongId: string;
   keyboardSize: KeyboardSize;
+  soundPreset: SoundPresetId;
 }
 
 const STORAGE_KEY = 'piano_player_settings_v1';
@@ -29,6 +31,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   autoCamera: true,
   lastSongId: 'c-major-scale',
   keyboardSize: 61,
+  soundPreset: 'grand',
 };
 
 export function loadSettings(): StoredSettings {
@@ -81,6 +84,13 @@ export function loadSettings(): StoredSettings {
         parsed.keyboardSize === 88
           ? parsed.keyboardSize
           : DEFAULT_SETTINGS.keyboardSize,
+      soundPreset:
+        parsed.soundPreset === 'grand' ||
+        parsed.soundPreset === 'bright' ||
+        parsed.soundPreset === 'felt' ||
+        parsed.soundPreset === 'epiano'
+          ? parsed.soundPreset
+          : DEFAULT_SETTINGS.soundPreset,
     };
   } catch {
     return DEFAULT_SETTINGS;
