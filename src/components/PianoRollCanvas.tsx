@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PracticeMode, TrackAssignments } from '../engine/playback';
-import { KEY_BY_MIDI, PIANO_KEYS } from '../midi/pianoLayout';
+import type { KeyboardPreset } from '../midi/pianoLayout';
 import type { ParsedNote, ParsedTrack } from '../midi/parser';
 import type { AppTheme } from '../utils/themes';
 
@@ -9,6 +9,7 @@ interface PianoRollCanvasProps {
   tracks: ParsedTrack[];
   trackAssignments: TrackAssignments;
   practiceMode: PracticeMode;
+  keyboardPreset: KeyboardPreset;
   currentTime: number;
   isWaiting: boolean;
   countdown: number | null;
@@ -17,8 +18,6 @@ interface PianoRollCanvasProps {
   theme: AppTheme;
   lookAheadSeconds?: number;
 }
-
-const WHITE_OCTAVE_MARKERS = PIANO_KEYS.filter((k) => !k.isBlack && k.noteIndex === 0);
 
 function darkenHex(hex: string, factor = 0.72): string {
   const clean = hex.replace('#', '');
@@ -34,6 +33,7 @@ export function PianoRollCanvas({
   tracks,
   trackAssignments,
   practiceMode,
+  keyboardPreset,
   currentTime,
   isWaiting,
   countdown,
@@ -49,6 +49,7 @@ export function PianoRollCanvas({
     tracks,
     trackAssignments,
     practiceMode,
+    keyboardPreset,
     currentTime,
     isWaiting,
     loopStart,
@@ -63,6 +64,7 @@ export function PianoRollCanvas({
       tracks,
       trackAssignments,
       practiceMode,
+      keyboardPreset,
       currentTime,
       isWaiting,
       loopStart,
@@ -75,6 +77,7 @@ export function PianoRollCanvas({
     tracks,
     trackAssignments,
     practiceMode,
+    keyboardPreset,
     currentTime,
     isWaiting,
     loopStart,
@@ -114,6 +117,7 @@ export function PianoRollCanvas({
         tracks: curTracks,
         trackAssignments: assignments,
         practiceMode: mode,
+        keyboardPreset: curPreset,
         currentTime: nowTime,
         isWaiting: waiting,
         loopStart: lStart,
@@ -128,7 +132,7 @@ export function PianoRollCanvas({
       // Вертикальные направляющие по октавам (границы клавиш До)
       ctx.strokeStyle = curTheme.canvasOctaveLine;
       ctx.lineWidth = 1;
-      for (const cKey of WHITE_OCTAVE_MARKERS) {
+      for (const cKey of curPreset.octaveMarkers) {
         const x = Math.round(cKey.xNorm * width) + 0.5;
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -184,7 +188,7 @@ export function PianoRollCanvas({
         const role = assignments[note.trackIndex] ?? 'right';
         if (role === 'off') continue;
 
-        const keyLayout = KEY_BY_MIDI.get(note.midi);
+        const keyLayout = curPreset.keyByMidi.get(note.midi);
         if (!keyLayout) continue;
 
         const x = keyLayout.xNorm * width + 1;

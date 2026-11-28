@@ -1,4 +1,4 @@
-import type { NoteLabelMode } from '../midi/pianoLayout';
+import type { KeyboardSize, NoteLabelMode } from '../midi/pianoLayout';
 import type { ThemeId } from './themes';
 
 export interface StoredSettings {
@@ -12,6 +12,7 @@ export interface StoredSettings {
   zoom: number;
   autoCamera: boolean;
   lastSongId: string;
+  keyboardSize: KeyboardSize;
 }
 
 const STORAGE_KEY = 'piano_player_settings_v1';
@@ -27,6 +28,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   zoom: 1,
   autoCamera: true,
   lastSongId: 'c-major-scale',
+  keyboardSize: 61,
 };
 
 export function loadSettings(): StoredSettings {
@@ -70,6 +72,15 @@ export function loadSettings(): StoredSettings {
         typeof parsed.autoCamera === 'boolean' ? parsed.autoCamera : DEFAULT_SETTINGS.autoCamera,
       lastSongId:
         typeof parsed.lastSongId === 'string' ? parsed.lastSongId : DEFAULT_SETTINGS.lastSongId,
+      keyboardSize:
+        parsed.keyboardSize === 25 ||
+        parsed.keyboardSize === 37 ||
+        parsed.keyboardSize === 49 ||
+        parsed.keyboardSize === 61 ||
+        parsed.keyboardSize === 76 ||
+        parsed.keyboardSize === 88
+          ? parsed.keyboardSize
+          : DEFAULT_SETTINGS.keyboardSize,
     };
   } catch {
     return DEFAULT_SETTINGS;

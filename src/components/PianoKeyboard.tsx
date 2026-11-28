@@ -1,7 +1,8 @@
-import { useCallback, useRef, type CSSProperties } from 'react';
-import { PIANO_KEYS, type KeyLayout, type NoteLabelMode } from '../midi/pianoLayout';
+import { useCallback, useMemo, useRef, type CSSProperties } from 'react';
+import { type KeyLayout, type NoteLabelMode } from '../midi/pianoLayout';
 
 interface PianoKeyboardProps {
+  keys: KeyLayout[];
   pressedNotes: Set<number>;
   targetNotes: Set<number>;
   labelMode: NoteLabelMode;
@@ -9,9 +10,6 @@ interface PianoKeyboardProps {
   onNoteOn: (midi: number) => void;
   onNoteOff: (midi: number) => void;
 }
-
-const WHITE_KEYS = PIANO_KEYS.filter((k) => !k.isBlack);
-const BLACK_KEYS = PIANO_KEYS.filter((k) => k.isBlack);
 
 function getKeyVisualState(
   midi: number,
@@ -79,6 +77,7 @@ function getMidiFromPoint(clientX: number, clientY: number): number | null {
 }
 
 export function PianoKeyboard({
+  keys,
   pressedNotes,
   targetNotes,
   labelMode,
@@ -86,6 +85,9 @@ export function PianoKeyboard({
   onNoteOn,
   onNoteOff,
 }: PianoKeyboardProps) {
+  const whiteKeys = useMemo(() => keys.filter((k) => !k.isBlack), [keys]);
+  const blackKeys = useMemo(() => keys.filter((k) => k.isBlack), [keys]);
+
   // Хранит соответствие pointerId -> midi для мультитача и скольжения (глиссандо)
   const activePointersRef = useRef<Map<number, number>>(new Map());
 
@@ -164,14 +166,14 @@ export function PianoKeyboard({
       className="piano-keyboard"
       style={{ ...styles.container, backgroundColor: keyboardBg }}
       role="group"
-      aria-label="Клавиатура синтезатора на 61 клавишу"
+      aria-label={`Клавиатура синтезатора на ${keys.length} клавиш`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
     >
       {/* Белые клавиши */}
-      {WHITE_KEYS.map((key) => {
+      {whiteKeys.map((key) => {
         const state = getKeyVisualState(key.midi, pressedNotes, targetNotes);
         let bg = 'linear-gradient(180deg, #edf1f5 0%, #dce2ea 100%)';
         let boxShadow = 'inset 0 -3px 0 rgba(15, 23, 42, 0.16)';
@@ -210,7 +212,7 @@ export function PianoKeyboard({
       })}
 
       {/* Чёрные клавиши */}
-      {BLACK_KEYS.map((key) => {
+      {blackKeys.map((key) => {
         const state = getKeyVisualState(key.midi, pressedNotes, targetNotes);
         let bg = 'linear-gradient(180deg, #333c4d 0%, #191f2a 100%)';
         let border = '1px solid #0f131a';

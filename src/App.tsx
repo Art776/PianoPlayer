@@ -37,7 +37,7 @@ import {
 } from './engine/playback';
 import { BUILTIN_LIBRARY, type LibrarySongMeta } from './midi/library';
 import { parseMidiFile, type ParsedMidiSong } from './midi/parser';
-import { KEY_BY_MIDI, type NoteLabelMode } from './midi/pianoLayout';
+import { KEYBOARD_PRESETS, type KeyboardSize, type NoteLabelMode } from './midi/pianoLayout';
 import { useMidi } from './midi/useMidi';
 import { loadSettings, saveSettings } from './utils/storage';
 import { THEMES, type ThemeId } from './utils/themes';
@@ -104,6 +104,8 @@ export function App() {
   const [loopEnd, setLoopEnd] = useState<number | null>(null);
 
   const [labelMode, setLabelMode] = useState<NoteLabelMode>(initialSettings.labelMode);
+  const [keyboardSize, setKeyboardSize] = useState<KeyboardSize>(initialSettings.keyboardSize);
+  const keyboardPreset = KEYBOARD_PRESETS[keyboardSize];
   const [themeId, setThemeId] = useState<ThemeId>(initialSettings.themeId);
   const [zoom, setZoom] = useState<number>(initialSettings.zoom);
   const [autoCamera, setAutoCamera] = useState<boolean>(initialSettings.autoCamera);
@@ -162,7 +164,7 @@ export function App() {
           if (n.time + n.duration < nowTime - 0.1) continue;
           if (!isUserNote(n, mode, assignments)) continue;
 
-          const layout = KEY_BY_MIDI.get(n.midi);
+          const layout = keyboardPreset.keyByMidi.get(n.midi);
           if (!layout) continue;
           sumNorm += layout.xNorm + layout.widthNorm / 2;
           count++;
@@ -189,7 +191,7 @@ export function App() {
 
     animId = requestAnimationFrame(updateCamera);
     return () => cancelAnimationFrame(animId);
-  }, [autoCamera, isPlaying, song.notes, practiceMode, trackAssignments]);
+  }, [autoCamera, isPlaying, song.notes, practiceMode, trackAssignments, keyboardPreset]);
 
   const isPlayingRef = useRef(isPlaying);
   const isWaitingRef = useRef(isWaiting);
@@ -306,8 +308,9 @@ export function App() {
       zoom,
       autoCamera,
       lastSongId,
+      keyboardSize,
     });
-  }, [labelMode, midi.selectedDeviceId, volume, isMuted, waitMode, playbackSpeed, themeId, zoom, autoCamera, lastSongId]);
+  }, [labelMode, midi.selectedDeviceId, volume, isMuted, waitMode, playbackSpeed, themeId, zoom, autoCamera, lastSongId, keyboardSize]);
 
   const theme = THEMES[themeId];
 
@@ -1089,6 +1092,7 @@ export function App() {
             tracks={song.tracks}
             trackAssignments={trackAssignments}
             practiceMode={practiceMode}
+            keyboardPreset={keyboardPreset}
             currentTime={currentTime}
             isWaiting={isWaiting}
             countdown={countdownValue}
@@ -1098,6 +1102,7 @@ export function App() {
           />
 
           <PianoKeyboard
+            keys={keyboardPreset.keys}
             pressedNotes={midi.pressedNotes}
             targetNotes={targetNotes}
             labelMode={labelMode}
@@ -1125,6 +1130,8 @@ export function App() {
           onThemeChange={setThemeId}
           labelMode={labelMode}
           onLabelModeChange={setLabelMode}
+          keyboardSize={keyboardSize}
+          onKeyboardSizeChange={setKeyboardSize}
           devices={midi.devices}
           selectedDeviceId={midi.selectedDeviceId}
           onDeviceChange={midi.setSelectedDeviceId}

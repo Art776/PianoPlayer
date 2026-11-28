@@ -50,10 +50,10 @@ export async function parseMidiFile(file: File): Promise<ParsedMidiSong> {
     const trackIndex = tracks.length;
     const color = TRACK_COLORS[trackIndex % TRACK_COLORS.length];
 
-    // Убираем дубликаты и ноты вне 61-клавишного диапазона, чтобы не было наложений
+    // Убираем дубликаты и ноты вне полного диапазона фортепиано (A0–C8), чтобы не было наложений
     const seenKeys = new Set<string>();
     const validNotes = track.notes.filter((n) => {
-      if (n.midi < 36 || n.midi > 96) return false;
+      if (n.midi < 21 || n.midi > 108) return false;
       const dedupKey = `${n.midi}-${Math.round(n.time * 100)}`;
       if (seenKeys.has(dedupKey)) return false;
       seenKeys.add(dedupKey);

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Palette, RotateCcw, Settings, Usb, Volume2, VolumeX, X } from 'lucide-react';
-import type { NoteLabelMode } from '../midi/pianoLayout';
+import { KEYBOARD_SIZE_LIST, type KeyboardSize, type NoteLabelMode } from '../midi/pianoLayout';
 import type { MidiInputDevice } from '../midi/useMidi';
 import { THEME_LIST, type AppTheme, type ThemeId } from '../utils/themes';
 
@@ -10,6 +10,8 @@ interface SettingsModalProps {
   onThemeChange: (id: ThemeId) => void;
   labelMode: NoteLabelMode;
   onLabelModeChange: (mode: NoteLabelMode) => void;
+  keyboardSize: KeyboardSize;
+  onKeyboardSizeChange: (size: KeyboardSize) => void;
   devices: MidiInputDevice[];
   selectedDeviceId: string;
   onDeviceChange: (id: string) => void;
@@ -34,6 +36,8 @@ export function SettingsModal({
   onThemeChange,
   labelMode,
   onLabelModeChange,
+  keyboardSize,
+  onKeyboardSizeChange,
   devices,
   selectedDeviceId,
   onDeviceChange,
@@ -123,6 +127,27 @@ export function SettingsModal({
               </button>
             </div>
             {midiError && <div style={styles.errorText}>{midiError}</div>}
+          </div>
+
+          {/* Количество клавиш */}
+          <div style={styles.field}>
+            <label style={{ ...styles.label, color: theme.textMuted }}>Количество клавиш</label>
+            <select
+              value={keyboardSize}
+              onChange={(e) => onKeyboardSizeChange(Number(e.target.value) as KeyboardSize)}
+              style={{
+                ...styles.select,
+                backgroundColor: theme.surfaceAlt,
+                borderColor: theme.border,
+                color: theme.text,
+              }}
+            >
+              {KEYBOARD_SIZE_LIST.map((preset) => (
+                <option key={preset.size} value={preset.size}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Подписи клавиш */}
