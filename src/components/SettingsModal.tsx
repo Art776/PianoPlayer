@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Mic, MicOff, Palette, RotateCcw, Settings, Usb, Volume2, VolumeX, X } from 'lucide-react';
 import { SOUND_PRESETS, type SoundPresetId } from '../audio/synth';
+import type { MicMode } from '../audio/useMicInput';
 import { KEYBOARD_SIZE_LIST, KEYBOARD_PRESETS, type KeyboardSize, type NoteLabelMode } from '../midi/pianoLayout';
 import type { MidiInputDevice } from '../midi/useMidi';
 import { THEME_LIST, type AppTheme, type ThemeId } from '../utils/themes';
@@ -32,8 +33,10 @@ interface SettingsModalProps {
   onToggleAutoCamera: () => void;
   micEnabled: boolean;
   onToggleMic: () => void;
+  micMode: MicMode;
+  onMicModeChange: (mode: MicMode) => void;
   micLevel: number;
-  micDetectedMidi: number | null;
+  micDetectedNotes: number[];
   micError: string | null;
   micThreshold: number;
   onMicThresholdChange: (val: number) => void;
@@ -67,15 +70,21 @@ export function SettingsModal({
   onToggleAutoCamera,
   micEnabled,
   onToggleMic,
+  micMode,
+  onMicModeChange,
   micLevel,
-  micDetectedMidi,
+  micDetectedNotes,
   micError,
   micThreshold,
   onMicThresholdChange,
   onClose,
 }: SettingsModalProps) {
-  const detectedKey =
-    micDetectedMidi !== null ? KEYBOARD_PRESETS[88].keyByMidi.get(micDetectedMidi) : undefined;
+  const detectedLabel =
+    micDetectedNotes.length > 0
+      ? micDetectedNotes
+          .map((m) => KEYBOARD_PRESETS[88].keyByMidi.get(m)?.latinName ?? String(m))
+          .join(' ')
+      : '—';
   return (
     <div style={styles.backdrop} role="dialog" aria-modal="true" aria-label="Настройки">
       <div
@@ -313,7 +322,7 @@ export function SettingsModal({
           <div style={styles.field}>
             <label style={{ ...styles.label, color: theme.textMuted }}>
               {micEnabled ? <Mic size={14} color="#6bc48d" /> : <MicOff size={14} />}
-              <span>Ввод с микрофона (без USB-кабеля, одиночные ноты)</span>
+              <span>Ввод с микрофона (без USB-кабеля)</span>
             </label>
             <div style={styles.row}>
               <button
@@ -328,6 +337,22 @@ export function SettingsModal({
               >
                 {micEnabled ? 'Микрофон: вкл' : 'Микрофон: выкл'}
               </button>
+              <select
+                value={micMode}
+                onChange={(e) => onMicModeChange(e.target.value as MicMode)}
+                style={{
+                  ...styles.select,
+                  backgroundColor: theme.surfaceAlt,
+                  borderColor: theme.border,
+                  color: theme.text,
+                }}
+                aria-label="Режим микрофона"
+              >
+                <option value="chord">Аккорды (несколько нот)</option>
+                <option value="single">Одиночные ноты</option>
+              </select>
+            </div>
+            <div style={styles.row}>
               <div
                 style={{
                   flex: 1,
@@ -343,13 +368,13 @@ export function SettingsModal({
                   style={{
                     width: `${Math.round(micLevel * 100)}%`,
                     height: '100%',
-                    backgroundColor: micDetectedMidi !== null ? '#6bc48d' : theme.rightHandColor,
+                    backgroundColor: micDetectedNotes.length > 0 ? '#6bc48d' : theme.rightHandColor,
                     transition: 'width 50ms linear',
                   }}
                 />
               </div>
-              <span style={{ ...styles.volText, minWidth: 58, color: theme.text }}>
-                {detectedKey ? `${detectedKey.latinName} (${detectedKey.russianName})` : '—'}
+              <span style={{ ...styles.volText, minWidth: 72, color: theme.text }}>
+                {detectedLabel}
               </span>
             </div>
             {micEnabled && (

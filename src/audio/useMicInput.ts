@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_MIDI, MIN_MIDI } from '../midi/pianoLayout';
-import { detectPitchYin } from './pitchDetector';
+import { detectChordPolyphonic, detectPitchYin } from './pitchDetector';
+
+export type MicMode = 'chord' | 'single';
 
 interface UseMicInputOptions {
   onNoteOn?: (midi: number) => void;
@@ -14,14 +16,16 @@ export function useMicInput(options: UseMicInputOptions = {}) {
     () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
   );
   const [enabled, setEnabled] = useState(false);
+  const [mode, setMode] = useState<MicMode>('chord');
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
-  const [detectedMidi, setDetectedMidi] = useState<number | null>(null);
+  const [detectedNotes, setDetectedNotes] = useState<number[]>([]);
   const [noiseThreshold, setNoiseThreshold] = useState(0.015);
 
   const onNoteOnRef = useRef(onNoteOn);
   const onNoteOffRef = useRef(onNoteOff);
   const noiseThresholdRef = useRef(noiseThreshold);
+  const modeRef = useRef<MicMode>(mode);
 
   useEffect(() => {
     onNoteOnRef.current = onNoteOn;
@@ -32,10 +36,14 @@ export function useMicInput(options: UseMicInputOptions = {}) {
     noiseThresholdRef.current = noiseThreshold;
   }, [noiseThreshold]);
 
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
   const stopMic = useCallback(() => {
     setEnabled(false);
     setLevel(0);
-    setDetectedMidi(null);
+    setDetectedNotes([]);
   }, []);
 
   useEffect(() => {
@@ -46,17 +54,25 @@ export function useMicInput(options: UseMicInputOptions = {}) {
     let stream: MediaStream | null = null;
     let audioCtx: AudioContext | null = null;
 
-    let activeMidi: number | null = null;
-    let candidateMidi: number | null = null;
+    let activeSet = new Set<number>();
+    let candidateKey = '';
     let candidateFrames = 0;
     let silenceFrames = 0;
 
-    const releaseActive = () => {
-      if (activeMidi !== null) {
-        onNoteOffRef.current?.(activeMidi);
-        activeMidi = null;
-        setDetectedMidi(null);
+    const applyActiveNotes = (nextNotes: number[]) => {
+      const nextSet = new Set(nextNotes);
+      for (const prevMidi of activeSet) {
+        if (!nextSet.has(prevMidi)) {
+          onNoteOffRef.current?.(prevMidi);
+        }
       }
+      for (const nextMidi of nextSet) {
+        if (!activeSet.has(nextMidi)) {
+          onNoteOnRef.current?.(nextMidi);
+        }
+      }
+      activeSet = nextSet;
+      setDetectedNotes(nextNotes);
     };
 
     const start = async () => {
@@ -88,47 +104,76 @@ export function useMicInput(options: UseMicInputOptions = {}) {
         audioCtx = new AudioCtx();
         const source = audioCtx.createMediaStreamSource(stream);
         const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 2048;
+        // 8192 для точного разделения аккордов по частотам
+        analyser.fftSize = 8192;
+        analyser.smoothingTimeConstant = 0.55;
         source.connect(analyser);
 
-        const buffer = new Float32Array(analyser.fftSize);
+        const timeBuffer = new Float32Array(2048);
+        const freqBuffer = new Float32Array(analyser.frequencyBinCount);
 
         const loop = () => {
           if (cancelled || !audioCtx) return;
 
-          analyser.getFloatTimeDomainData(buffer);
+          analyser.getFloatTimeDomainData(timeBuffer);
 
-          // Быстрый расчёт RMS для индикатора громкости
           let sumSq = 0;
-          for (let i = 0; i < buffer.length; i++) {
-            sumSq += buffer[i] * buffer[i];
+          for (let i = 0; i < timeBuffer.length; i++) {
+            sumSq += timeBuffer[i] * timeBuffer[i];
           }
-          const rms = Math.sqrt(sumSq / buffer.length);
+          const rms = Math.sqrt(sumSq / timeBuffer.length);
           setLevel(Math.min(1, rms * 10));
 
-          const result = detectPitchYin(buffer, audioCtx.sampleRate, noiseThresholdRef.current);
+          let nextNotes: number[] = [];
 
-          if (result && result.midi >= MIN_MIDI && result.midi <= MAX_MIDI && result.confidence > 0.78) {
+          if (modeRef.current === 'single') {
+            const result = detectPitchYin(
+              timeBuffer,
+              audioCtx.sampleRate,
+              noiseThresholdRef.current
+            );
+            if (
+              result &&
+              result.midi >= MIN_MIDI &&
+              result.midi <= MAX_MIDI &&
+              result.confidence > 0.78
+            ) {
+              nextNotes = [result.midi];
+            }
+          } else {
+            analyser.getFloatFrequencyData(freqBuffer);
+            nextNotes = detectChordPolyphonic(
+              freqBuffer,
+              audioCtx.sampleRate,
+              analyser.fftSize,
+              noiseThresholdRef.current,
+              rms
+            );
+          }
+
+          if (nextNotes.length > 0) {
             silenceFrames = 0;
-            if (result.midi === candidateMidi) {
+            const key = nextNotes.join(',');
+            if (key === candidateKey) {
               candidateFrames++;
             } else {
-              candidateMidi = result.midi;
+              candidateKey = key;
               candidateFrames = 1;
             }
 
-            // Требуем 2 устойчивых кадра подряд (~32 мс), чтобы исключить случайные щелчки
-            if (candidateFrames >= 2 && activeMidi !== candidateMidi) {
-              releaseActive();
-              activeMidi = candidateMidi;
-              setDetectedMidi(activeMidi);
-              onNoteOnRef.current?.(activeMidi);
+            if (candidateFrames >= 2) {
+              const currentKey = Array.from(activeSet)
+                .sort((a, b) => a - b)
+                .join(',');
+              if (currentKey !== key) {
+                applyActiveNotes(nextNotes);
+              }
             }
           } else {
             silenceFrames++;
             candidateFrames = 0;
-            if (silenceFrames >= 4) {
-              releaseActive();
+            if (silenceFrames >= 4 && activeSet.size > 0) {
+              applyActiveNotes([]);
             }
           }
 
@@ -152,7 +197,7 @@ export function useMicInput(options: UseMicInputOptions = {}) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(animId);
-      releaseActive();
+      applyActiveNotes([]);
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
       }
@@ -166,10 +211,12 @@ export function useMicInput(options: UseMicInputOptions = {}) {
     supported,
     enabled,
     setEnabled,
+    mode,
+    setMode,
     stopMic,
     error,
     level,
-    detectedMidi,
+    detectedNotes,
     noiseThreshold,
     setNoiseThreshold,
   };

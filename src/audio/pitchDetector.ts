@@ -90,3 +90,98 @@ export function detectPitchYin(
 
   return { frequency, midi, confidence, rms };
 }
+
+/**
+ * Полифоническое распознавание аккордов (нескольких нот одновременно)
+ * по спектру FFT с подавлением гармоник нижних нот.
+ */
+export function detectChordPolyphonic(
+  freqDb: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  noiseThresholdRms = 0.015,
+  rms = 0.05,
+  maxNotes = 4
+): number[] {
+  if (rms < noiseThresholdRms) return [];
+
+  const binHz = sampleRate / fftSize;
+  const minDb = -72 + Math.min(25, noiseThresholdRms * 500);
+
+  // Оценка амплитуды для каждой клавиши от C2 (36) до C7 (96)
+  const noteEnergies = new Float32Array(128);
+  noteEnergies.fill(-120);
+
+  for (let midi = 36; midi <= 96; midi++) {
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    const exactBin = freq / binHz;
+    const bin = Math.round(exactBin);
+    if (bin <= 1 || bin >= freqDb.length - 1) continue;
+
+    // Берём максимум в узкой окрестности бина (±1 бин для низких частот)
+    const peakDb = Math.max(freqDb[bin - 1], freqDb[bin], freqDb[bin + 1]);
+    noteEnergies[midi] = peakDb;
+  }
+
+  // Находим глобальный максимум, чтобы отсекать слишком тихие паразитные пики
+  let globalMaxDb = -120;
+  for (let midi = 36; midi <= 96; midi++) {
+    if (noteEnergies[midi] > globalMaxDb) {
+      globalMaxDb = noteEnergies[midi];
+    }
+  }
+  if (globalMaxDb < minDb) return [];
+
+  const relativeFloorDb = Math.max(minDb, globalMaxDb - 18);
+  const selected: number[] = [];
+  const suppressed = new Float32Array(noteEnergies);
+
+  // Итеративно выбираем локальные максимумы (начиная с самого громкого) и подавляем их гармоники
+  for (let iter = 0; iter < maxNotes; iter++) {
+    let bestMidi = -1;
+    let bestDb = relativeFloorDb;
+
+    for (let midi = 36; midi <= 96; midi++) {
+      const val = suppressed[midi];
+      if (val > bestDb && val >= suppressed[midi - 1] && val >= suppressed[midi + 1]) {
+        bestDb = val;
+        bestMidi = midi;
+      }
+    }
+
+    if (bestMidi === -1) break;
+
+    // Проверяем, не является ли кандидат чистой 2-й или 3-й гармоникой уже найденной более низкой ноты
+    let isPureOvertone = false;
+    for (const lower of selected) {
+      if (bestMidi - lower === 12 || bestMidi - lower === 19 || bestMidi - lower === 24) {
+        if (bestDb < noteEnergies[lower] - 5) {
+          isPureOvertone = true;
+          break;
+        }
+      }
+    }
+
+    if (isPureOvertone) {
+      suppressed[bestMidi] = -120;
+      continue;
+    }
+
+    selected.push(bestMidi);
+    suppressed[bestMidi] = -120;
+    if (bestMidi > 36) suppressed[bestMidi - 1] = -120;
+    if (bestMidi < 96) suppressed[bestMidi + 1] = -120;
+
+    // Ослабляем гармоники выбранной ноты (октава +12, квинта через октаву +19, две октавы +24)
+    const harmonicOffsets = [12, 19, 24, 28, 31];
+    const penalties = [12, 10, 8, 6, 5];
+    for (let h = 0; h < harmonicOffsets.length; h++) {
+      const target = bestMidi + harmonicOffsets[h];
+      if (target <= 96) {
+        suppressed[target] -= penalties[h];
+      }
+    }
+  }
+
+  return selected.sort((a, b) => a - b);
+}

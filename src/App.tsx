@@ -299,11 +299,13 @@ export function App() {
   });
 
   const combinedPressedNotes = useMemo(() => {
-    if (mic.detectedMidi === null) return midi.pressedNotes;
+    if (mic.detectedNotes.length === 0) return midi.pressedNotes;
     const merged = new Set(midi.pressedNotes);
-    merged.add(mic.detectedMidi);
+    for (const m of mic.detectedNotes) {
+      merged.add(m);
+    }
     return merged;
-  }, [midi.pressedNotes, mic.detectedMidi]);
+  }, [midi.pressedNotes, mic.detectedNotes]);
 
   // Восстановление выбранного MIDI-устройства из localStorage при первом рендере
   const didRestoreDeviceRef = useRef(false);
@@ -1190,8 +1192,10 @@ export function App() {
           onToggleAutoCamera={() => setAutoCamera((v) => !v)}
           micEnabled={mic.enabled}
           onToggleMic={() => mic.setEnabled((v) => !v)}
+          micMode={mic.mode}
+          onMicModeChange={mic.setMode}
           micLevel={mic.level}
-          micDetectedMidi={mic.detectedMidi}
+          micDetectedNotes={mic.detectedNotes}
           micError={mic.error}
           micThreshold={mic.noiseThreshold}
           onMicThresholdChange={mic.setNoiseThreshold}
